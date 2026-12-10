@@ -1,17 +1,13 @@
 name: Probe export result
 
-# Runs scripts/probe_open_data.py and scripts/probe_open_data_cache.py: the TWSE/TPEx open data
-# behind the daily export failures since 2026-11-27 (a Gregorian date in tpex_exright_daily;
-# TWSE and TPEx closes on different days), now and as the exports cached it. No tokens.
-# Earlier this workflow ran scripts/probe_freshness.py (the 2026-10-26 freshness failure),
-# summarised export run 39943481791, printed the calibration result file
-# and ran the exclusion probes (scripts/probe_calibration_rows.py, _details.py, _followup.py).
+# Runs scripts/probe_site_stock.py: the failed data checks of 2345, blocked in the 2026-12-11
+# export (run 48641556359), as the published site shows them. No tokens. Earlier this workflow
+# ran scripts/probe_open_data.py and probe_open_data_cache.py (the export failures since
+# 2026-11-27), scripts/probe_freshness.py (the 2026-10-26 freshness failure), summarised export
+# run 39943481791, printed the calibration result file and ran the exclusion probes
+# (scripts/probe_calibration_rows.py, _details.py, _followup.py).
 on:
   workflow_dispatch:
-    inputs:
-      poll_minutes:
-        description: "Re-read the daily closes every 5 minutes for this many minutes (0 = once)"
-        default: "0"
 
 permissions:
   contents: read
@@ -19,21 +15,11 @@ permissions:
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.3.0
         with:
           python-version: "3.11"
-      - name: Restore the daily export's data cache
-        uses: actions/cache/restore@v6
-        with:
-          path: .cache/stock_research
-          key: finmind-cache-none
-          restore-keys: finmind-cache-
-      - name: Cached open data
-        run: uv run --no-project python scripts/probe_open_data_cache.py .cache/stock_research/cache.sqlite
-      - name: Open data probe
-        env:
-          POLL_MINUTES: ${{ inputs.poll_minutes }}
-        run: uv run --no-project python scripts/probe_open_data.py
+      - name: Blocked stock checks
+        run: uv run --no-project python scripts/probe_site_stock.py https://yize-c.github.io/Stock/ 2345
