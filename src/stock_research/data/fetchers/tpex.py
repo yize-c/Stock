@@ -39,6 +39,17 @@ def parse_gregorian_date(value: str) -> date:
     return date(int(text[:4]), int(text[4:6]), int(text[6:]))
 
 
+def _is_no_data_row(row: object) -> bool:
+    """TPEx's "nothing today" answer: one row whose only value is a Gregorian date, e.g.
+    ``tpex_exright_daily`` on a day without ex-rights events (seen 2026-11-01 to 2026-12-08,
+    dated a weekend or the day itself)."""
+    if not isinstance(row, dict):
+        return False
+    others = [str(v).strip() for k, v in row.items() if k != "Date"]
+    dated = re.fullmatch(r"\d{8}", str(row.get("Date", "")).strip()) is not None
+    return dated and bool(others) and not any(others)
+
+
 def parse_number(value: str, field: str) -> float | None:
     """Numeric field; ``---`` (no trade) becomes None. Anything else unparsable raises."""
     text = value.strip().replace(",", "")
@@ -65,9 +76,16 @@ class TpexFetcher:
 
     def _get(self, endpoint: str, *, allow_empty: bool = False) -> list[dict[str, Any]]:
         result = self._client.get_json(f"{BASE_URL}/{endpoint}", max_age=self._max_age)
-        if not isinstance(result.data, list) or not (result.data or allow_empty):
+        rows = result.data
+        if isinstance(rows, list) and any(_is_no_data_row(r) for r in rows):
+            if len(rows) != 1:
+                raise AnomalyError(
+                    None, f"{SOURCE}:{endpoint}", rows, "a 'no data' row only on its own"
+                )
+            rows = []
+        if not isinstance(rows, list) or not (rows or allow_empty):
             raise MissingDataError(None, f"{SOURCE}:{endpoint}", result.data, "a non-empty list")
-        return result.data
+        return rows
 
     def listed_companies(self) -> pd.DataFrame:
         rows = self._get("mopsfin_t187ap03_O")

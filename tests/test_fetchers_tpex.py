@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from datetime import date, timedelta
 
 import pandas as pd
@@ -104,3 +105,51 @@ def test_empty_response_raises() -> None:
     f = TpexFetcher(JsonClient("tpex", session, RateLimiter()), max_age=timedelta(hours=1))
     with pytest.raises(MissingDataError):
         f.index_month()
+
+
+# TPEx's answer on a day without ex-rights events (2026-12-08): a single row whose only value is
+# a Gregorian date.
+NO_DATA_ROW = {
+    "Date": "20261208",
+    **{
+        name: ""
+        for name in (
+            "SecuritiesCompanyCode",
+            "CompanyName",
+            "ClosePriceBeforeExRightsDiviend",
+            "ExRightsDiviendQuote",
+            "StockDividend",
+            "CashDividend",
+            "ExRightsDiviend",
+            "OpeningReferencePrice",
+            "StockDivdendThousandShares",
+        )
+    },
+}
+
+
+def _fetcher_for(body: object) -> TpexFetcher:
+    session = FakeSession([FakeResponse(200, json.dumps(body, ensure_ascii=False))])
+    return TpexFetcher(JsonClient("tpex", session, RateLimiter()), max_age=timedelta(hours=12))
+
+
+def test_no_data_row_means_no_ex_rights_events_today() -> None:
+    events = _fetcher_for([NO_DATA_ROW]).ex_rights_today()
+    assert events.empty and {"date", "code", "kind"} <= set(events.columns)
+
+
+def test_no_data_row_is_still_missing_data_where_rows_are_required() -> None:
+    with pytest.raises(MissingDataError):
+        _fetcher_for([NO_DATA_ROW]).daily_quotes()
+
+
+def test_no_data_row_next_to_real_rows_is_an_anomaly() -> None:
+    rows = json.loads(fixture_text("tpex_exright_daily.json"))
+    with pytest.raises(AnomalyError, match="no data"):
+        _fetcher_for([*rows, NO_DATA_ROW]).ex_rights_today()
+
+
+def test_an_empty_row_with_a_roc_date_is_not_taken_for_no_data() -> None:
+    row = NO_DATA_ROW | {"Date": "1151208"}
+    with pytest.raises(AnomalyError):  # an empty value where a number belongs
+        _fetcher_for([row]).ex_rights_today()

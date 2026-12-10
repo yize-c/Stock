@@ -31,7 +31,7 @@ from stock_research.analysis.weighting import WeightedStat
 from stock_research.calibration.summary import for_preference
 from stock_research.calibration.summary import load as load_calibration
 from stock_research.config import AppConfig
-from stock_research.data.errors import DataValidationError
+from stock_research.data.errors import ClosesNotYetPublishedError, DataValidationError
 from stock_research.data.market_data import MarketData
 from stock_research.data.validation import HealthReport
 from stock_research.data.windows import WindowName
@@ -457,6 +457,7 @@ class ExportSummary:
     ok: list[str] = field(default_factory=list)
     blocked: dict[str, str] = field(default_factory=dict)
     errors: dict[str, str] = field(default_factory=dict)
+    closes_note: str | None = None  # why the published closes are not the latest day's
 
 
 def _write(path: Path, payload: dict[str, Any]) -> None:
@@ -481,9 +482,18 @@ def export_site(
     as_of = market_data.today()
     summary = ExportSummary(as_of)
     archive = closes = events = None
+    pending: ClosesNotYetPublishedError | None = None
     if previous_site is not None:  # read first: a failure must stop before the long analysis
         archive = market.load_previous(previous_site, config.portfolio.site_url)
-        closes = market_data.official_closes()
+        try:
+            closes = market_data.official_closes()
+        except ClosesNotYetPublishedError as exc:
+            # TWSE publishes a day's closes the next morning: keep the archive's latest day
+            # (both exchanges) and say so, rather than mix days or stop the export.
+            kept = market.latest_closes_day(archive)
+            if kept is None or kept > exc.twse_day:
+                raise
+            pending = exc
         events = market_data.official_events()
     calibration = load_calibration(config.calibration.output)
     positive = positive_metrics(config.research_score.consistency.walk_forward_results)
@@ -553,11 +563,17 @@ def export_site(
     market_index: dict[str, Any] = {}
     market_note: list[str] = []
     if archive is not None:
-        day = market.add_closes(archive, closes)
+        if pending is None:
+            day = market.add_closes(archive, closes)
+        else:
+            day = market.latest_closes_day(archive)
+            summary.closes_note = market.pending_note(pending.tpex_day, day)
         market.add_events(archive, *events)
         market.add_scores(archive, as_of, rows)
-        market.write_market(out_dir, archive, day, config)
+        market.write_market(out_dir, archive, day, config, note=summary.closes_note)
         market_index = {"archive": market.ARCHIVE, "closes_date": day}
+        if summary.closes_note:
+            market_index["closes_note"] = summary.closes_note
         market_note = [market.SOURCE_NOTE]
     _write(
         out_dir / "data" / "index.json",

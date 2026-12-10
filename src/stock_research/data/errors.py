@@ -7,6 +7,7 @@ re-exports these for callers.
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Any
 
 
@@ -34,6 +35,19 @@ class AnomalyError(DataValidationError):
 
 class SourceMismatchError(DataValidationError):
     """Two sources disagree beyond the configured tolerance."""
+
+
+class ClosesNotYetPublishedError(SourceMismatchError):
+    """TPEx has published the latest trading day's closes and TWSE has not yet: TWSE's open
+    data changes to a day's closes at about 05:20 Taipei the next morning, TPEx's at 16:00 the
+    same day, so between those times TWSE is one trading day behind."""
+
+    def __init__(self, twse_day: date, tpex_day: date) -> None:
+        super().__init__(
+            None, "official_closes.date", [twse_day, tpex_day], "TWSE and TPEx on the same day"
+        )
+        self.twse_day = twse_day
+        self.tpex_day = tpex_day
 
 
 class LookAheadError(DataValidationError):

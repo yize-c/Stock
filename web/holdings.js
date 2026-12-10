@@ -75,7 +75,7 @@ const Holdings = (() => {
       getJSON("data/market/events.json"),
       getJSON("data/params.json"),
     ]);
-    pf.market = { closes: closes.closes, date: closes.date, source: closes.source, events: events.events, params };
+    pf.market = { closes: closes.closes, date: closes.date, note: closes.note || "", source: closes.source, events: events.events, params };
     return pf.market;
   }
   async function ensureHistory(codes) {
@@ -274,6 +274,7 @@ const Holdings = (() => {
         <p class="gl">總損益 <span class="${tone(r.totalGain)}">${signedMoney(r.totalGain)}</span>・時間加權 <span class="${tone(r.twr)}">${percent(r.twr)}</span>${estimated}</p>
         ${compare ? `<p class="small muted">${compare}</p>` : ""}
         <p class="small muted">收盤價（資料日期 ${esc(pf.market.date)}），不是即時報價</p>
+        ${pf.market.note ? `<p class="small muted">${esc(pf.market.note)}</p>` : ""}
       </section>
       <div class="cashline pad"><span>現金 ${money(r.cash)}</span>
         <button type="button" data-action="deposit">入金</button><button type="button" data-action="withdraw">出金</button></div>`;
