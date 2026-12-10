@@ -595,7 +595,7 @@ def test_latest_data_ready_is_the_last_ready_moment_on_any_day() -> None:
     assert latest_data_ready(ready, tz, evening) == today
     assert latest_data_ready(ready, tz, evening.astimezone(UTC)) == today
     assert latest_data_ready(ready, tz, today) == today
-    # The scheduled 04:17 export: the previous day's 14:30.
+    # An export before 14:30 (e.g. the scheduled 06:17 one): the previous day's 14:30.
     early = datetime(2026, 10, 23, 4, 17, tzinfo=tz)
     assert latest_data_ready(ready, tz, early) == today - timedelta(days=1)
     # Holidays count too (2026-10-25 is a Sunday).

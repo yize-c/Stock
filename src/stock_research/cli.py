@@ -239,6 +239,8 @@ def export(
     )
     for code, reason in {**summary.blocked, **summary.errors}.items():
         typer.echo(f"  {code}: {reason}")
+    if summary.closes_note:
+        typer.echo(f"closes: {summary.closes_note}")
     if not summary.ok:
         typer.echo("no stock could be analysed; nothing should be published", err=True)
         raise typer.Exit(code=1)

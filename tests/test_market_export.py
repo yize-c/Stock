@@ -6,12 +6,13 @@ import gzip
 import json
 from datetime import date, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 
 import pandas as pd
 import pytest
 
 from stock_research.config import load_config
-from stock_research.data.errors import SourceMismatchError
+from stock_research.data.errors import ClosesNotYetPublishedError, SourceMismatchError
 from stock_research.data.fetchers.tpex import TpexFetcher
 from stock_research.data.fetchers.twse import TwseFetcher
 from stock_research.data.http import JsonClient, RateLimiter
@@ -180,6 +181,32 @@ def test_official_closes_need_both_exchanges_on_the_same_day() -> None:
     assert set(closes["date"]) == {date(2026, 10, 15)}
 
 
+def test_twse_one_trading_day_behind_tpex_has_not_published_yet() -> None:
+    """TWSE's open data changes to a day's closes the next morning, TPEx's that afternoon."""
+    twse_day = fixture_text("twse_stock_day_all.json").replace("1151016", "1151015")
+    tpex_day = fixture_text("tpex_daily_close_quotes.json").replace("1151015", "1151016")
+    md = MarketData(CONFIG, None, None, _tpex(tpex_day), twse=_twse(twse_day))  # type: ignore[arg-type]
+    md.calendar = lambda: SimpleNamespace(previous_trading_day=lambda d: d - timedelta(days=1))  # type: ignore[method-assign]
+    with pytest.raises(ClosesNotYetPublishedError) as exc:
+        md.official_closes()
+    assert (exc.value.twse_day, exc.value.tpex_day) == (date(2026, 10, 15), date(2026, 10, 16))
+    # Two trading days apart is not the publishing lag: the plain mismatch.
+    behind = twse_day.replace("1151015", "1151014")
+    md = MarketData(CONFIG, None, None, _tpex(tpex_day), twse=_twse(behind))  # type: ignore[arg-type]
+    md.calendar = lambda: SimpleNamespace(previous_trading_day=lambda d: d - timedelta(days=1))  # type: ignore[method-assign]
+    with pytest.raises(SourceMismatchError) as plain:
+        md.official_closes()
+    assert not isinstance(plain.value, ClosesNotYetPublishedError)
+
+
+def test_latest_closes_day_and_pending_note() -> None:
+    assert market.latest_closes_day(market.Archive()) is None
+    archive = market.Archive(closes={"2330": {"2026-10-14": 1.0, "2026-10-15": 2.0}, "6488": {}})
+    assert market.latest_closes_day(archive) == date(2026, 10, 15)
+    note = market.pending_note(date(2026, 10, 16), date(2026, 10, 15))
+    assert "2026-10-16" in note and "維持 2026-10-15" in note
+
+
 # --- the export -----------------------------------------------------------------------------
 
 
@@ -219,3 +246,46 @@ def test_js_test_parameters_are_the_exported_ones() -> None:
     """tests/js/params.json (the web unit tests' input) must equal what the export writes."""
     fixture = Path(__file__).parent / "js" / "params.json"
     assert json.loads(fixture.read_text("utf-8")) == market.params_payload(CONFIG)
+
+
+def test_export_keeps_the_last_same_day_closes_until_twse_publishes(
+    raw_config, write_config, tmp_path
+) -> None:
+    raw_config["markets"]["tw"]["listing"]["overrides"] = [TSMC_LISTING]
+    raw_config["app"]["watchlist"] = ["2330"]
+    config = load_config(write_config(raw_config))
+    md, _ = build_market_data(config)
+    md.official_events = lambda: NO_EVENTS  # type: ignore[method-assign]
+    published: dict[str, bytes] = {}
+
+    def not_yet() -> pd.DataFrame:
+        raise ClosesNotYetPublishedError(date(2026, 10, 16), date(2026, 10, 19))
+
+    md.official_closes = not_yet  # type: ignore[method-assign]
+    with pytest.raises(ClosesNotYetPublishedError):  # nothing archived yet to keep
+        export_site(md, config, tmp_path / "first", previous_site=_site(published))
+
+    md.official_closes = lambda: _closes(date(2026, 10, 15), {"2330": 1000.0, "6488": 400.0})  # type: ignore[method-assign]
+    export_site(md, config, tmp_path / "a", previous_site=_site(published))
+    for path in (tmp_path / "a").rglob("*"):
+        if path.is_file():
+            published[path.relative_to(tmp_path / "a").as_posix()] = path.read_bytes()
+
+    md.official_closes = not_yet  # type: ignore[method-assign]
+    out = tmp_path / "b"
+    summary = export_site(md, config, out, previous_site=_site(published))
+    closes = json.loads((out / "data" / "market" / "closes.json").read_text("utf-8"))
+    assert closes["date"] == "2026-10-15"
+    assert closes["closes"]["6488"] == ["6488", 400.0]
+    assert "2026-10-19" in closes["note"] and closes["note"] == summary.closes_note
+    index = json.loads((out / "data" / "index.json").read_text("utf-8"))
+    assert index["closes_date"] == "2026-10-15" and index["closes_note"] == closes["note"]
+    assert summary.ok == ["2330"]  # the scores are still published
+
+    # An archive newer than TWSE's own day is not the publishing lag: stop.
+    def stale_twse() -> pd.DataFrame:
+        raise ClosesNotYetPublishedError(date(2026, 10, 14), date(2026, 10, 15))
+
+    md.official_closes = stale_twse  # type: ignore[method-assign]
+    with pytest.raises(ClosesNotYetPublishedError):
+        export_site(md, config, tmp_path / "c", previous_site=_site(published))

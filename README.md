@@ -156,7 +156,7 @@ uv run stock-research export 2330 2603 --out site
 cp -r web/. site/ && python -m http.server --directory site   # preview at http://localhost:8000
 ```
 
-`.github/workflows/daily-export.yml` runs the export at 04:17 Taipei time on weekdays and
+`.github/workflows/daily-export.yml` runs the export at 06:17 Taipei time on weekdays and
 deploys `site/` to GitHub Pages. One-time setup: make the repository public (free Pages), add
 the `FINMIND_TOKEN` repository secret, set Settings → Pages → Source to "GitHub Actions", and
 merge the workflow into the default branch (scheduled workflows only run there). On the

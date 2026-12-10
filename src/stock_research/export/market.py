@@ -115,6 +115,20 @@ def add_closes(archive: Archive, closes: pd.DataFrame) -> date:
     return day
 
 
+def latest_closes_day(archive: Archive) -> date | None:
+    """The newest day with archived closes (every archived day has both exchanges' closes)."""
+    days = {day for series in archive.closes.values() for day in series}
+    return date.fromisoformat(max(days)) if days else None
+
+
+def pending_note(unpublished: date, kept: date) -> str:
+    """Why the closes are older than the latest trading day (TWSE has not published it yet)."""
+    return (
+        f"證交所尚未公布 {unpublished.isoformat()} 的收盤價（約隔天清晨更新），"
+        f"為了上市、上櫃同一天，收盤價維持 {kept.isoformat()}。"
+    )
+
+
 def add_events(archive: Archive, twse_preview: pd.DataFrame, tpex_today: pd.DataFrame) -> None:
     """Ex-rights / ex-dividend events. A later read of the same event (e.g. the cash amount
     announced after the date was) replaces the earlier one."""
@@ -185,15 +199,23 @@ def _write(path: Path, payload: Any) -> None:
     path.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), "utf-8")
 
 
-def write_market(out_dir: Path, archive: Archive, closes_day: date, config: AppConfig) -> None:
-    """closes.json (latest day, every security), events.json, history/<code>.json and the
-    archive itself, plus params.json."""
+def write_market(
+    out_dir: Path,
+    archive: Archive,
+    closes_day: date,
+    config: AppConfig,
+    *,
+    note: str | None = None,
+) -> None:
+    """closes.json (``closes_day``, every security; ``note`` says why it is not the latest
+    trading day), events.json, history/<code>.json and the archive itself, plus params.json."""
     day = closes_day.isoformat()
     base = out_dir / "data" / "market"
     _write(
         base / "closes.json",
         {
             "date": day,
+            **({"note": note} if note else {}),
             "source": SOURCE_NOTE,
             "closes": {
                 code: [archive.names.get(code, ""), series[day]]

@@ -39,6 +39,7 @@ from stock_research.data.early_changes import (
 )
 from stock_research.data.errors import (
     AnomalyError,
+    ClosesNotYetPublishedError,
     DataValidationError,
     MissingDataError,
     SourceMismatchError,
@@ -376,12 +377,19 @@ class MarketData:
 
     def official_closes(self) -> pd.DataFrame:
         """date, code, name, close of every TWSE and TPEx security on the latest trading day
-        (open data). Both exchanges must report the same day."""
+        (open data). Both exchanges must report the same day; TWSE one trading day behind TPEx
+        (TWSE has not published that day yet) raises ClosesNotYetPublishedError, any other
+        difference SourceMismatchError."""
         if self._twse is None or self._tpex is None:
             raise MissingDataError(None, "official_closes", None, "TWSE and TPEx OpenAPI fetchers")
         twse = self._twse.daily_closes()
         tpex = self._tpex.daily_quotes()[["date", "code", "name", "close"]]
-        days = set(twse["date"]) | set(tpex["date"])
+        twse_days, tpex_days = set(twse["date"]), set(tpex["date"])
+        if len(twse_days) == len(tpex_days) == 1 and twse_days != tpex_days:
+            (twse_day,), (tpex_day,) = twse_days, tpex_days
+            if twse_day < tpex_day and self.calendar().previous_trading_day(tpex_day) == twse_day:
+                raise ClosesNotYetPublishedError(twse_day, tpex_day)
+        days = twse_days | tpex_days
         if len(days) != 1:
             raise SourceMismatchError(
                 None, "official_closes.date", sorted(days), "TWSE and TPEx on the same day"
