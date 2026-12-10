@@ -1,9 +1,9 @@
 name: Probe export result
 
-# Runs scripts/probe_site_stock.py: the failed data checks of 2345, blocked in the 2026-12-11
-# export (run 48641556359), as the published site shows them. No tokens. Earlier this workflow
-# ran scripts/probe_open_data.py and probe_open_data_cache.py (the export failures since
-# 2026-11-27), scripts/probe_freshness.py (the 2026-10-26 freshness failure), summarised export
+# Runs scripts/probe_ex_rights.py: why 2345's 2026-12-04 ex-rights event has no declaration
+# (blocked in the 2026-12-11 export, run 48641556359). Earlier this workflow ran
+# scripts/probe_site_stock.py (2345's failed checks on the site), scripts/probe_open_data.py and
+# probe_open_data_cache.py (the export failures since 2026-11-27), scripts/probe_freshness.py (the 2026-10-26 freshness failure), summarised export
 # run 39943481791, printed the calibration result file and ran the exclusion probes
 # (scripts/probe_calibration_rows.py, _details.py, _followup.py).
 on:
@@ -15,11 +15,20 @@ permissions:
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.3.0
         with:
           python-version: "3.11"
-      - name: Blocked stock checks
-        run: uv run --no-project python scripts/probe_site_stock.py https://yize-c.github.io/Stock/ 2345
+      - run: uv sync --locked
+      - name: Restore the daily export's data cache
+        uses: actions/cache/restore@v6
+        with:
+          path: .cache/stock_research
+          key: finmind-cache-none
+          restore-keys: finmind-cache-
+      - name: Ex-rights probe
+        env:
+          FINMIND_TOKEN: ${{ secrets.FINMIND_TOKEN }}
+        run: uv run python scripts/probe_ex_rights.py 2345 .cache/stock_research/cache.sqlite
