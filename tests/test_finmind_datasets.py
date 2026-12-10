@@ -393,5 +393,14 @@ def test_fetcher_simple_datasets() -> None:
     assert f.prices("2330", start, end)["date"].max() == end
     assert f.total_return_index(start, end)["date"].min() == start
     assert f.valuation_dates("6415", date(2008, 1, 1), end)[0] == date(2008, 8, 15)
-    assert len(f.dividends("2330", date(2019, 1, 1), end)) == 3
+    assert len(f.dividends("2330", date(2019, 1, 1))) == 3
+    # No end date: FinMind filters by its own `date`, which can be after today.
+    (declared,) = [
+        c["params"] for c in session.calls if c["params"]["dataset"] == "TaiwanStockDividend"
+    ]
+    assert declared == {
+        "dataset": "TaiwanStockDividend",
+        "data_id": "2330",
+        "start_date": "2019-01-01",
+    }
     assert session.calls[0]["params"] == {"dataset": "TaiwanStockInfo"}

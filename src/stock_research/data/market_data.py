@@ -551,7 +551,7 @@ class MarketData:
         behind the price events, not only the IFRS years.
         """
         start = self._config.data_sources.finmind.price_history_start
-        rows = self._finmind.dividends(ticker.code, start, self.today())
+        rows = self._finmind.dividends(ticker.code, start)
         visible = pd.to_datetime(rows["available_date"]) <= pd.Timestamp(as_of)
         return rows.loc[visible].reset_index(drop=True)
 
