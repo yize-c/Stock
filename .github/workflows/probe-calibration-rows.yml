@@ -1,12 +1,16 @@
 name: Probe export result
 
-# Runs scripts/probe_freshness.py: why every stock failed the freshness check in the
-# 2026-10-26 daily export (run 40240981656). Prints dates only (the calendar's expected latest
-# close, index close days, FinMind's trading-day schedule, 2330's latest priced day). Earlier
-# this workflow summarised export run 39943481791, printed the calibration result file and ran
-# the exclusion probes (scripts/probe_calibration_rows.py, _details.py, _followup.py).
+# Runs scripts/probe_open_data.py: the TWSE/TPEx open data behind the daily export failures
+# since 2026-11-27 (a Gregorian date in tpex_exright_daily; TWSE and TPEx closes on different
+# days). No tokens. Earlier this workflow ran scripts/probe_freshness.py (the 2026-10-26
+# freshness failure), summarised export run 39943481791, printed the calibration result file
+# and ran the exclusion probes (scripts/probe_calibration_rows.py, _details.py, _followup.py).
 on:
   workflow_dispatch:
+    inputs:
+      poll_minutes:
+        description: "Re-read the daily closes every 5 minutes for this many minutes (0 = once)"
+        default: "0"
 
 permissions:
   contents: read
@@ -14,14 +18,13 @@ permissions:
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.3.0
         with:
           python-version: "3.11"
-      - run: uv sync --locked
-      - name: Freshness probe
+      - name: Open data probe
         env:
-          FINMIND_TOKEN: ${{ secrets.FINMIND_TOKEN }}
-        run: uv run python scripts/probe_freshness.py
+          POLL_MINUTES: ${{ inputs.poll_minutes }}
+        run: uv run --no-project python scripts/probe_open_data.py
