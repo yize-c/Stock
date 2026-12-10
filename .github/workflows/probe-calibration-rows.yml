@@ -3,7 +3,8 @@ name: Probe export result
 # Runs scripts/probe_ex_rights.py: why 2345's 2026-12-04 ex-rights event has no declaration
 # (blocked in the 2026-12-11 export, run 48641556359). Earlier this workflow ran
 # scripts/probe_site_stock.py (2345's failed checks on the site), scripts/probe_open_data.py and
-# probe_open_data_cache.py (the export failures since 2026-11-27), scripts/probe_freshness.py (the 2026-10-26 freshness failure), summarised export
+# probe_open_data_cache.py (the export failures since 2026-11-27), scripts/probe_freshness.py
+# (the 2026-10-26 freshness failure), summarised export
 # run 39943481791, printed the calibration result file and ran the exclusion probes
 # (scripts/probe_calibration_rows.py, _details.py, _followup.py).
 on:
