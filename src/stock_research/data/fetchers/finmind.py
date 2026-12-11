@@ -765,9 +765,13 @@ class FinMindFetcher:
         )
         return normalize_margin(raw, code)
 
-    def dividends(self, code: str, start: date, end: date) -> pd.DataFrame:
+    def dividends(self, code: str, start: date) -> pd.DataFrame:
+        """Every declaration since ``start``, with no end date: FinMind filters this dataset
+        by its own ``date``, which can fall after the ex-date and after today (2345's rights
+        offering, ex-rights 2026-12-04, announced 2026-11-27, ``date`` 2026-12-12), so an end
+        date drops a declaration already announced. Callers filter by ``available_date``."""
         raw = self._client.dataset(
-            "TaiwanStockDividend", data_id=code, start_date=start, end_date=end, allow_empty=True
+            "TaiwanStockDividend", data_id=code, start_date=start, allow_empty=True
         )
         return normalize_dividends(raw, code)
 
