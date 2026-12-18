@@ -855,9 +855,17 @@ class MarketData:
             if sources.refetch_after_data_ready
             else None
         )
+        # A batch run (wait_on_quota: daily export, calibration) also waits longer on a
+        # dropped connection or a server error than an interactive command does.
         retries = {
-            "network_retries": sources.network_retries,
-            "network_wait_seconds": sources.network_retry_wait_seconds,
+            "network_retries": (
+                sources.batch_network_retries if wait_on_quota else sources.network_retries
+            ),
+            "network_wait_seconds": (
+                sources.batch_network_retry_wait_seconds
+                if wait_on_quota
+                else sources.network_retry_wait_seconds
+            ),
         }
         finmind_limiter = RateLimiter(max_per_hour=finmind.max_requests_per_hour)
 

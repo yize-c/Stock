@@ -2,10 +2,10 @@
 
 Failures are explicit. A non-200 status, an HTML page where JSON was expected (some sites
 answer *200* with a firewall block page), or unparsable JSON all raise
-``SourceUnavailableError`` and are never retried. Only a dropped connection (no response at
-all, e.g. TPEx's OpenAPI ending a response early) is retried, up to ``network_retries`` times
-after a growing pause, each retry logged; then it raises like the rest. Stale cache entries
-are never served in place of a failed request.
+``SourceUnavailableError``. Only a dropped connection (no response at all, e.g. TPEx's OpenAPI
+ending a response early) and a server error (HTTP 5xx, e.g. TPEx's Cloudflare 520/525) are
+retried, up to ``network_retries`` times after a growing pause, each retry logged; then they
+raise like the rest. Stale cache entries are never served in place of a failed request.
 """
 
 from __future__ import annotations
@@ -38,6 +38,10 @@ class SourceRateLimitedError(SourceUnavailableError):
 
 class SourceConnectionError(SourceUnavailableError):
     """No response at all: the connection failed or was cut off."""
+
+
+class SourceServerError(SourceUnavailableError):
+    """HTTP 5xx: the server or its CDN failed (TPEx answered Cloudflare's 520 and 525)."""
 
 
 _LOG = logging.getLogger(__name__)
@@ -147,8 +151,8 @@ class JsonClient:
         check: Callable[[Any], None] | None = None,
     ) -> JsonResult:
         """``_get_json`` plus waiting out an exhausted quota up to ``quota_retries`` times
-        and retrying a dropped connection up to ``network_retries`` times (the pause doubles
-        each time)."""
+        and retrying a dropped connection or a server error up to ``network_retries`` times
+        (the pause doubles each time)."""
         quota_used = network_used = 0
         while True:
             try:
@@ -158,7 +162,7 @@ class JsonClient:
                     raise
                 quota_used += 1
                 self._sleep(self._quota_wait)
-            except SourceConnectionError as exc:
+            except (SourceConnectionError, SourceServerError) as exc:
                 if network_used == self._network_retries:
                     raise
                 wait = self._network_wait * 2**network_used
@@ -205,7 +209,8 @@ class JsonClient:
             data = _try_json(text)
             if check is not None and data is not None:
                 check(data)  # lets the API's own error (e.g. quota) surface with detail
-            raise SourceUnavailableError(
+            failed = SourceServerError if response.status_code >= 500 else SourceUnavailableError
+            raise failed(
                 self.source, url, f"HTTP {response.status_code}: {text[:200]!r}", "HTTP 200"
             )
         if _looks_like_html(text, response.headers):

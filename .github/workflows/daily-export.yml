@@ -2,12 +2,15 @@ name: Daily export
 
 # Analyse the app watchlist before the Taiwan market opens and publish the web app to
 # GitHub Pages. 22:17 UTC Sun-Thu = 06:17 Asia/Taipei Mon-Fri: after TWSE's open data has the
-# previous day's closes (about 05:20; TPEx has them at 16:00 the same day). GitHub may start
+# previous day's closes (about 05:20; TPEx has them at 16:00 the same day). 04:17 UTC Mon-Fri
+# = 12:17 Taipei is a second run: it publishes again (mostly from the cache) and covers a
+# morning run that failed, e.g. on a TPEx outage (2026-12-15, 2026-12-18). GitHub may start
 # scheduled runs hours late; the export takes about an hour on FinMind's free tier.
 # Scheduled workflows only run from the default branch.
 on:
   schedule:
     - cron: "17 22 * * 0-4"
+    - cron: "17 4 * * 1-5"
   workflow_dispatch:
 
 permissions:

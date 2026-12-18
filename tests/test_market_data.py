@@ -572,6 +572,11 @@ def test_open_wires_real_clients_without_network(raw_config, write_config, monke
         assert md._yahoo._fetched_since == since
         assert md._peer_finmind._client._client._fetched_since is None
         assert md._finmind._client._max_age == timedelta(hours=12)
+        assert md._tpex._client._network_retries == config.data_sources.network_retries
+        batch = MarketData.open(config, Secrets(None), cache, wait_on_quota=True)
+        for http in (batch._tpex._client, batch._twse._client, batch._finmind._client._client):
+            assert http._network_retries == config.data_sources.batch_network_retries
+            assert http._network_wait == config.data_sources.batch_network_retry_wait_seconds
 
 
 def test_open_has_no_data_ready_cut_off_when_it_is_off(

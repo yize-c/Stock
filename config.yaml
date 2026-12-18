@@ -443,10 +443,15 @@ data_sources:
   refetch_after_data_ready: true
   request_timeout_seconds: 60
   # A dropped connection (no response at all; TPEx's OpenAPI cut one off on 2026-10-20 and
-  # failed that day's export) is retried twice, after 10 s and 20 s. Status codes, block
-  # pages and bad JSON are never retried.
+  # failed that day's export) or a server error (HTTP 5xx; TPEx answered Cloudflare's 525 on
+  # 2026-12-15) is retried twice, after 10 s and 20 s. Other status codes, block pages and bad
+  # JSON are never retried.
   network_retries: 2
   network_retry_wait_seconds: 10
+  # Batch runs (daily export, calibration) ride out longer outages: after 1, 2, 4 and 8 minutes
+  # (TPEx timed out for minutes and failed the 2026-12-18 export). Still failing: they stop.
+  batch_network_retries: 4
+  batch_network_retry_wait_seconds: 60
   # Mainstream sites are never scraped by default; reports only link to them.
   scrape_reference_sites: false
 

@@ -559,10 +559,13 @@ class DataSourcesConfig(_Model):
     # Responses fetched before the latest daily data-ready time are refetched as well.
     refetch_after_data_ready: bool
     request_timeout_seconds: PositiveFloat
-    # A dropped connection (no response at all) is retried this many times, the pause
-    # doubling from network_retry_wait_seconds; any other failure is never retried.
+    # A dropped connection (no response at all) or a server error (HTTP 5xx) is retried this
+    # many times, the pause doubling from network_retry_wait_seconds; any other failure is
+    # never retried. Batch runs (daily export, calibration) use the longer batch_* values.
     network_retries: Annotated[int, Field(ge=0)]
     network_retry_wait_seconds: PositiveFloat
+    batch_network_retries: Annotated[int, Field(ge=0)]
+    batch_network_retry_wait_seconds: PositiveFloat
     scrape_reference_sites: bool
 
 

@@ -10,6 +10,7 @@ from stock_research.data.http import (
     RateLimiter,
     SourceConnectionError,
     SourceRateLimitedError,
+    SourceServerError,
     SourceUnavailableError,
 )
 from tests.fakes import FakeClock, FakeResponse, FakeSession, fixture_text
@@ -149,12 +150,30 @@ def test_network_retries_run_out_and_other_failures_are_never_retried() -> None:
     with pytest.raises(SourceConnectionError, match="reset"):
         c.get_json(URL, max_age=None)
     assert slept == [5]
-    for failure in (FakeResponse(503, "down"), FakeResponse(200, "<html>blocked</html>")):
+    for failure in (FakeResponse(404, "gone"), FakeResponse(200, "<html>blocked</html>")):
         session = FakeSession([failure])
         c = JsonClient("src", session, RateLimiter(), network_retries=3, sleep=slept.append)
         with pytest.raises(SourceUnavailableError):
             c.get_json(URL, max_age=None)
         assert len(session.calls) == 1
+
+
+def test_a_server_error_is_retried_like_a_dropped_connection() -> None:
+    """TPEx answered Cloudflare's 525 on 2026-12-15 and failed that day's export."""
+    slept: list[float] = []
+    session = FakeSession(
+        [FakeResponse(525, "ssl"), FakeResponse(502, "bad"), FakeResponse(200, "[1]")]
+    )
+    c = JsonClient(
+        "src", session, RateLimiter(), network_retries=2, network_wait_seconds=60,
+        sleep=slept.append,
+    )  # fmt: skip
+    assert c.get_json(URL, max_age=None).data == [1]
+    assert slept == [60, 120]
+    c = JsonClient("src", FakeSession([FakeResponse(503, "down")] * 2), RateLimiter(),
+                   network_retries=1, sleep=slept.append)  # fmt: skip
+    with pytest.raises(SourceServerError, match="HTTP 503"):
+        c.get_json(URL, max_age=None)
 
 
 def test_auth_headers_sent_but_not_in_cache_key() -> None:
